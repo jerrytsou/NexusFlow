@@ -1,19 +1,118 @@
-// 智能体状态类型
-export type AgentStatus = 'idle' | 'thinking' | 'executing' | 'waiting';
+import { Node, Edge } from 'reactflow';
 
-// 智能体角色类型
-export type AgentRole = 'researcher' | 'developer' | 'auditor' | 'assistant';
+export interface AgentAdapterConfig {
+  id: string;
+  name: string;
+  type: 'openai' | 'dashscope' | 'ollama';
+  endpoint: string;
+  apiKey: string;
+  extra?: {
+    model?: string;
+    temperature?: number;
+    maxTokens?: number;
+  };
+}
 
-// 智能体基础类型
 export interface Agent {
   id: string;
   name: string;
-  role: AgentRole;
-  status: AgentStatus;
+  type: 'worker' | 'advisor' | 'supervisor';
+  status: 'idle' | 'executing' | 'success' | 'failed';
   description: string;
+  config: {
+    timeout: number;
+    priority: 'low' | 'medium' | 'high';
+    params: Record<string, any>;
+    adapterConfig: AgentAdapterConfig;
+    heartbeat: {
+      enabled: boolean;
+      interval: number;
+      retry: number;
+      maxOffline: number;
+    };
+  };
 }
 
-// 画布节点类型（扩展 React Flow 节点）
-export interface CustomNodeData {
-  agent: Agent;
+export interface Task {
+  id: string;
+  name: string;
+  desc: string;
+  status: 'draft' | 'running' | 'completed' | 'failed';
+  createTime: string;
+  agentGraph?: {
+    nodes: Node<AgentNodeData>[];
+    edges: Edge[];
+  };
+}
+
+export interface AgentNodeData {
+  label?: string;
+  agent?: Agent;
+  type?: 'start' | 'end' | 'agent';
+}
+
+export interface ExecutionRecord {
+  id: string;
+  taskId: string;
+  taskName: string;
+  traceId: string;
+  startTime: number;
+  endTime?: number;
+  status: 'running' | 'success' | 'failed' | 'aborted';
+  nodeResults: Record<string, NodeExecutionResult>;
+  contextSnapshot?: ExecutionContext;
+  error?: string;
+}
+
+export interface NodeExecutionResult {
+  nodeId: string;
+  success: boolean;
+  output?: any;
+  error?: string;
+  startTime: number;
+  endTime: number;
+}
+
+export interface ExecutionContext {
+  variables: Record<string, any>;
+  taskId: string;
+  traceId: string;
+  startTime: number;
+  currentNodeId?: string;
+  longTermMemory?: Record<string, any>;
+  decisionHistory?: Array<{
+    nodeId: string;
+    decision: string;
+    timestamp: number;
+  }>;
+}
+
+export interface AgentExecuteInput {
+  inputs: Record<string, any>;
+}
+
+export interface AgentExecuteResult {
+  success: boolean;
+  data?: any;
+  error?: string;
+  raw?: any;
+}
+
+export interface FlowExecutionResult {
+  success: boolean;
+  context: ExecutionContext;
+  nodeResults: Record<string, NodeExecutionResult>;
+  error?: string;
+}
+
+// 新增：自然语言生成流程相关类型
+export interface FlowGeneratePrompt {
+  description: string;
+  agentIds: string[];
+}
+
+export interface GeneratedFlow {
+  nodes: Node<AgentNodeData>[];
+  edges: Edge[];
+  explanation: string;
 }

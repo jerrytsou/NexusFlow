@@ -1,118 +1,201 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useEffect, useCallback } from "react";
 import ReactFlow, {
-  ReactFlowProvider,
-  addEdge,
-  useNodesState,
-  useEdgesState,
   Controls,
   Background,
+  useNodesState,
+  useEdgesState,
+  addEdge,
+  NodeTypes,
   Handle,
   Position,
-  MarkerType,
-  Node,
-  Edge,
-} from 'reactflow';
-import 'reactflow/dist/style.css';
-import { Agent, CustomNodeData } from '../types';
-import { RobotOutlined } from '@ant-design/icons';
+} from "reactflow";
+import "reactflow/dist/style.css";
+import { useAgentStore } from "../store/useAgentStore";
+import { useTaskStore } from "../store/useTaskStore";
+import { Typography, Tag, Button } from "antd";
+import { SaveOutlined, PlusOutlined } from "@ant-design/icons";
 
-// 自定义智能体节点
-const CustomAgentNode: React.FC<{ data: CustomNodeData }> = ({ data }) => {
-  const { agent } = data;
-  
-  // 节点边框颜色
-  const borderColor = agent.status === 'executing' ? '#ef4444' : agent.status === 'thinking' ? '#eab308' : '#3b82f6';
+const { Text } = Typography;
 
-  return (
-    <div
-      style={{
-        padding: 12,
-        borderRadius: 12,
-        backgroundColor: '#1e2030',
-        border: `2px solid ${borderColor}`,
-        minWidth: 120,
-        textAlign: 'center',
-        boxShadow: agent.status === 'executing' ? `0 0 15px ${borderColor}` : 'none',
-      }}
-    >
-      <Handle type="target" position={Position.Top} style={{ backgroundColor: '#3b82f6' }} />
-      <RobotOutlined style={{ fontSize: 24, color: borderColor, marginBottom: 4 }} />
-      <div style={{ color: '#e5e7eb', fontWeight: 600, fontSize: 12 }}>{agent.name}</div>
-      <div style={{ color: '#9ca3af', fontSize: 10, marginTop: 2 }}>
-        {agent.status === 'executing' ? '执行中...' : agent.status === 'thinking' ? '思考中' : '空闲'}
-      </div>
-      <Handle type="source" position={Position.Bottom} style={{ backgroundColor: '#3b82f6' }} />
+// 自定义节点组件
+const StartNode = ({ data }: any) => (
+  <div
+    style={{
+      width: 100,
+      height: 60,
+      backgroundColor: "#10b981",
+      borderRadius: 8,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      color: "white",
+      fontWeight: "bold",
+    }}
+  >
+    <Handle type="source" position={Position.Right} id="a" />
+    {data.label || "开始"}
+  </div>
+);
+
+const EndNode = ({ data }: any) => (
+  <div
+    style={{
+      width: 100,
+      height: 60,
+      backgroundColor: "#ef4444",
+      borderRadius: 8,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      color: "white",
+      fontWeight: "bold",
+    }}
+  >
+    <Handle type="target" position={Position.Left} id="a" />
+    {data.label || "结束"}
+  </div>
+);
+
+const AgentNode = ({ data }: any) => (
+  <div
+    style={{
+      width: 180,
+      minHeight: 80,
+      backgroundColor: "#3b82f6",
+      borderRadius: 8,
+      padding: 8,
+      color: "white",
+    }}
+  >
+    <Handle type="target" position={Position.Left} id="a" />
+    <div style={{ textAlign: "center" }}>
+      <Text strong style={{ fontSize: 14 }}>
+        {data.label || "智能体"}
+      </Text>
+      {data.agent?.type && (
+        <Tag size="small" style={{ marginTop: 4 }}>
+          {data.agent.type === "worker"
+            ? "执行型"
+            : data.agent.type === "advisor"
+              ? "顾问型"
+              : "监督型"}
+        </Tag>
+      )}
     </div>
-  );
+    <Handle type="source" position={Position.Right} id="a" />
+  </div>
+);
+
+const nodeTypes: NodeTypes = {
+  start: StartNode,
+  end: EndNode,
+  agent: AgentNode,
+  default: AgentNode,
 };
 
-const nodeTypes = {
-  customAgent: CustomAgentNode,
-};
+const Canvas: React.FC = () => {
+  const { nodes, edges, setNodes, setEdges, addAgentToCanvas } =
+    useAgentStore();
+  const { currentTask, saveGraphToTask } = useTaskStore();
 
-// 模拟数据
-const mockAgents: Agent[] = [
-  { id: '1', name: '爬虫专家', role: 'researcher', status: 'executing', description: '' },
-  { id: '2', name: '数据分析师', role: 'researcher', status: 'idle', description: '' },
-  { id: '3', name: '战略顾问', role: 'developer', status: 'idle', description: '' },
-  { id: '4', name: '合规审查', role: 'auditor', status: 'waiting', description: '' },
-];
+  const [rfNodes, setRFNodes, onNodesChange] = useNodesState(nodes);
+  const [rfEdges, setRFEdges, onEdgesChange] = useEdgesState(edges);
 
-const initialNodes: Node<CustomNodeData>[] = [
-  { id: 'start', type: 'input', data: { label: '开始' }, position: { x: 50, y: 200 }, style: { backgroundColor: '#1e2030', border: '2px solid #22c55e', color: '#22c55e' } },
-  { id: '1', type: 'customAgent', data: { agent: mockAgents[0] }, position: { x: 200, y: 100 } },
-  { id: '2', type: 'customAgent', data: { agent: mockAgents[1] }, position: { x: 400, y: 200 } },
-  { id: '3', type: 'customAgent', data: { agent: mockAgents[2] }, position: { x: 600, y: 100 } },
-  { id: '4', type: 'customAgent', data: { agent: mockAgents[3] }, position: { x: 800, y: 200 }, style: { borderStyle: 'dashed' } },
-];
+  useEffect(() => {
+    setNodes(rfNodes);
+  }, [rfNodes, setNodes]);
 
-const initialEdges: Edge[] = [
-  { id: 'e1-2', source: 'start', target: '1', animated: false, style: { stroke: '#374151', strokeWidth: 2 } },
-  { id: 'e2-3', source: '1', target: '2', animated: true, style: { stroke: '#3b82f6', strokeWidth: 3 }, markerEnd: { type: MarkerType.ArrowClosed, color: '#3b82f6' } },
-  { id: 'e3-4', source: '2', target: '3', animated: false, style: { stroke: '#374151', strokeWidth: 2 } },
-  { id: 'e4-5', source: '3', target: '4', animated: false, style: { stroke: '#374151', strokeWidth: 2, strokeDasharray: '5,5' } },
-];
+  useEffect(() => {
+    setEdges(rfEdges);
+  }, [rfEdges, setEdges]);
 
-const CanvasContent: React.FC = () => {
-  const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
-  const reactFlowInstance = useRef<any>(null);
+  useEffect(() => {
+    if (currentTask?.agentGraph) {
+      setRFNodes(currentTask.agentGraph.nodes);
+      setRFEdges(currentTask.agentGraph.edges);
+    }
+  }, [currentTask, setRFNodes, setRFEdges]);
 
   const onConnect = useCallback(
-    (params: any) => setEdges((eds) => addEdge({ ...params, animated: true, style: { stroke: '#3b82f6' } }, eds)),
-    [setEdges]
+    (params: any) => setRFEdges((eds) => addEdge(params, eds)),
+    [setRFEdges],
   );
 
-  const onInit = useCallback((instance: any) => {
-    reactFlowInstance.current = instance;
-    instance.fitView();
-  }, []);
+  const saveGraph = useCallback(() => {
+    if (currentTask) {
+      saveGraphToTask(currentTask.id, rfNodes, rfEdges);
+      alert("流程图已保存到当前任务！");
+    }
+  }, [currentTask, rfNodes, rfEdges, saveGraphToTask]);
+
+  // 添加开始节点
+  const addStartNode = () => {
+    const newNode = {
+      id: `start_${Date.now()}`,
+      type: "start",
+      position: { x: 100, y: 200 },
+      data: { label: "开始", type: "start" },
+    };
+    setRFNodes((prev) => [...prev, newNode]);
+  };
+
+  // 添加结束节点
+  const addEndNode = () => {
+    const newNode = {
+      id: `end_${Date.now()}`,
+      type: "end",
+      position: { x: 700, y: 200 },
+      data: { label: "结束", type: "end" },
+    };
+    setRFNodes((prev) => [...prev, newNode]);
+  };
 
   return (
-    <div ref={reactFlowWrapper} style={{ width: '100%', height: '100%' }}>
+    <div style={{ height: "100%", width: "100%", position: "relative" }}>
+      <div
+        style={{
+          position: "absolute",
+          top: 16,
+          right: 16,
+          zIndex: 10,
+          display: "flex",
+          gap: 8,
+          background: "rgba(255,255,255,0.9)",
+          padding: 8,
+          borderRadius: 8,
+        }}
+      >
+        <Button
+          onClick={saveGraph}
+          icon={<SaveOutlined />}
+          type="primary"
+          size="small"
+        >
+          保存流程图
+        </Button>
+        <Button onClick={addStartNode} icon={<PlusOutlined />} size="small">
+          添加开始节点
+        </Button>
+        <Button onClick={addEndNode} icon={<PlusOutlined />} size="small">
+          添加结束节点
+        </Button>
+      </div>
+
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        nodes={rfNodes}
+        edges={rfEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
-        onInit={onInit}
         nodeTypes={nodeTypes}
         fitView
-        style={{ backgroundColor: '#0f1117' }}
+        attributionPosition="bottom-right"
       >
-        <Background color="#1e2030" gap={20} />
-        <Controls style={{ backgroundColor: '#1e2030', border: '1px solid #374151', color: '#e5e7eb' }} />
+        <Controls />
+        <Background color="#aaa" gap={16} />
       </ReactFlow>
     </div>
   );
 };
-
-const Canvas: React.FC = () => (
-  <ReactFlowProvider>
-    <CanvasContent />
-  </ReactFlowProvider>
-);
 
 export default Canvas;

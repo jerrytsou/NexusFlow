@@ -1,100 +1,235 @@
-import React from 'react';
-import { Card, Typography, Progress, List, Tag } from 'antd';
-import { PauseCircleOutlined } from '@ant-design/icons';
+import React from "react";
+import {
+  Card,
+  Statistic,
+  Row,
+  Col,
+  Progress,
+  Typography,
+  Space,
+  Tag,
+} from "antd";
+import {
+  ClockCircleOutlined,
+  UserOutlined,
+  CheckCircleOutlined,
+  AlertOutlined,
+} from "@ant-design/icons";
+import { useAgentStore } from "../store/useAgentStore";
+import { useExecutionHistoryStore } from "../store/useExecutionHistoryStore";
+import { currentExecutor } from "../engine/FlowExecutor";
 
-const { Text, Title } = Typography;
-
-const mockMemories = [
-  { id: '1', agent: '爬虫专家', time: '10:23', content: '已抓取竞品官网12个新功能页面', type: 'info' },
-  { id: '2', agent: '系统', time: '10:22', content: '任务启动：竞品XX新品分析', type: 'system' },
-  { id: '3', agent: '历史记忆', time: '-', content: '上次竞品分析采用了相同配置', type: 'history' },
-];
+const { Title, Text } = Typography;
 
 const Monitor: React.FC = () => {
+  const { agents } = useAgentStore();
+  const { records } = useExecutionHistoryStore();
+
+  // 统计数据计算
+  const totalAgents = agents.length;
+  const runningAgents = agents.filter((a) => a.status === "executing").length;
+  const idleAgents = agents.filter((a) => a.status === "idle").length;
+  const successExecutions = records.filter(
+    (r) => r.status === "success",
+  ).length;
+  const failedExecutions = records.filter((r) => r.status === "failed").length;
+  const totalExecutions = records.length;
+  const successRate =
+    totalExecutions > 0 ? (successExecutions / totalExecutions) * 100 : 0;
+
+  // 当前执行状态
+  const isExecuting = !!currentExecutor;
+  const currentExecution = records.find((r) => r.status === "running");
+
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', borderLeft: '1px solid #374151' }}>
-      {/* 全局暂停按钮 */}
-      <div style={{ padding: 16, borderBottom: '1px solid #374151' }}>
-        <button
-          style={{
-            width: '100%',
-            padding: '10px 16px',
-            backgroundColor: 'rgba(239, 68, 68, 0.2)',
-            border: '1px solid rgba(239, 68, 68, 0.5)',
-            borderRadius: 8,
-            color: '#ef4444',
-            cursor: 'pointer',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-          }}
+    <div
+      style={{
+        padding: 16,
+        height: "100%",
+        overflow: "auto",
+        background: "#1e2030",
+        color: "white",
+      }}
+    >
+      <Title level={4} style={{ marginBottom: 20, color: "white" }}>
+        实时监控面板
+      </Title>
+
+      {/* 核心统计卡片 */}
+      <Row gutter={16} style={{ marginBottom: 20 }}>
+        <Col span={12}>
+          <Card style={{ background: "#25273b", border: "none" }}>
+            {/* 修复：替换 valueStyle 为 styles.content */}
+            <Statistic
+              title="智能体总数"
+              value={totalAgents}
+              prefix={<UserOutlined />}
+              styles={{
+                content: {
+                  color: "#8b5cf6",
+                },
+              }}
+            />
+          </Card>
+        </Col>
+        <Col span={12}>
+          <Card style={{ background: "#25273b", border: "none" }}>
+            {/* 修复：替换 valueStyle 为 styles.content */}
+            <Statistic
+              title="执行成功率"
+              value={successRate.toFixed(1)}
+              suffix="%"
+              styles={{
+                content: {
+                  color: successRate > 80 ? "#10b981" : "#f59e0b",
+                },
+              }}
+            />
+            <Progress
+              percent={successRate}
+              size="small"
+              style={{ marginTop: 10 }}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      {/* 智能体状态卡片 */}
+      <Card
+        title="智能体状态"
+        style={{ background: "#25273b", border: "none", marginBottom: 20 }}
+      >
+        {/* 修复：替换 direction 为 orientation */}
+        <Space orientation="vertical" size={8} style={{ display: "flex" }}>
+          {agents.map((agent) => (
+            <div
+              key={agent.id}
+              style={{
+                background: "#1e2030",
+                borderRadius: 8,
+                padding: 12,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Space>
+                <Text>{agent.name}</Text>
+                <Tag
+                  color={
+                    agent.status === "idle"
+                      ? "blue"
+                      : agent.status === "executing"
+                        ? "orange"
+                        : agent.status === "success"
+                          ? "green"
+                          : "red"
+                  }
+                >
+                  {agent.status === "idle"
+                    ? "空闲"
+                    : agent.status === "executing"
+                      ? "执行中"
+                      : agent.status === "success"
+                        ? "执行成功"
+                        : "执行失败"}
+                </Tag>
+              </Space>
+              <Text type="secondary">
+                {agent.type === "worker"
+                  ? "执行型"
+                  : agent.type === "advisor"
+                    ? "顾问型"
+                    : "监督型"}
+              </Text>
+            </div>
+          ))}
+        </Space>
+      </Card>
+
+      {/* 当前执行任务监控 */}
+      {isExecuting && currentExecution && (
+        <Card
+          title="当前执行任务"
+          extra={<Tag color="processing">执行中</Tag>}
+          style={{ background: "#25273b", border: "none" }}
         >
-          <PauseCircleOutlined />
-          全局暂停接管
-        </button>
-      </div>
+          {/* 修复：替换 direction 为 orientation */}
+          <Space orientation="vertical" size="large" style={{ width: "100%" }}>
+            <div>
+              <Text strong>任务名称：</Text> {currentExecution.taskName}
+            </div>
+            <div>
+              <Text strong>执行ID：</Text> {currentExecution.id}
+            </div>
+            <div>
+              <Text strong>开始时间：</Text>{" "}
+              {new Date(currentExecution.startTime).toLocaleString()}
+            </div>
+            <div>
+              <Text strong>已执行节点：</Text>{" "}
+              {Object.keys(currentExecution.nodeResults || {}).length} 个
+            </div>
+            <Progress
+              percent={
+                (Object.keys(currentExecution.nodeResults || {}).length /
+                  (currentExecution.contextSnapshot?.variables?.totalNodes ||
+                    1)) *
+                100
+              }
+              status="active"
+            />
+          </Space>
+        </Card>
+      )}
 
-      {/* 共享记忆流 */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', borderBottom: '1px solid #374151' }}>
-        <div style={{ padding: '12px 16px', borderBottom: '1px solid #374151' }}>
-          <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>团队共享记忆</Text>
-        </div>
-        <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
-          <List
-            dataSource={mockMemories}
-            renderItem={(item) => (
-              <List.Item style={{ padding: 12, backgroundColor: '#1e2030', borderRadius: 8, marginBottom: 8 }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <Text style={{ fontSize: 12, color: item.type === 'system' ? '#3b82f6' : item.type === 'history' ? '#6b7280' : '#3b82f6' }}>
-                      {item.agent} · {item.time}
-                    </Text>
-                  </div>
-                  <Text style={{ fontSize: 13, color: item.type === 'history' ? '#9ca3af' : '#e5e7eb' }}>
-                    {item.content}
-                  </Text>
-                </div>
-              </List.Item>
-            )}
-          />
-        </div>
-      </div>
-
-      {/* 资源监控 */}
-      <div style={{ padding: 16 }}>
-        <Text type="secondary" style={{ fontSize: 12, fontWeight: 600, marginBottom: 16, display: 'block' }}>资源监控</Text>
-        
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>Token 消耗速率</Text>
-            <Text style={{ fontSize: 12, color: '#3b82f6', fontFamily: 'monospace' }}>45/s</Text>
-          </div>
-          <Progress percent={33} showInfo={false} strokeColor="#3b82f6" railColor="#1e2030" size="small" />
-        </div>
-
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>API 延迟</Text>
-            <Text style={{ fontSize: 12, color: '#22c55e', fontFamily: 'monospace' }}>120ms</Text>
-          </div>
-          <Progress percent={25} showInfo={false} strokeColor="#22c55e" railColor="#1e2030" size="small" />
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <Text type="secondary" style={{ fontSize: 12 }}>本地 Daemon</Text>
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#22c55e', marginRight: 8 }}></span>
-            <Text style={{ fontSize: 12, color: '#22c55e' }}>运行中</Text>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text type="secondary" style={{ fontSize: 12 }}>内存占用</Text>
-          <Text style={{ fontSize: 12, color: '#e5e7eb', fontFamily: 'monospace' }}>2.4GB / 8GB</Text>
-        </div>
-      </div>
+      {/* 执行统计 */}
+      <Card
+        title="执行统计"
+        style={{ background: "#25273b", border: "none", marginTop: 20 }}
+      >
+        <Row gutter={16}>
+          <Col span={8}>
+            {/* 修复：替换 valueStyle 为 styles.content */}
+            <Statistic
+              title="总执行次数"
+              value={totalExecutions}
+              prefix={<ClockCircleOutlined />}
+              styles={{
+                content: {
+                  color: "#60a5fa",
+                },
+              }}
+            />
+          </Col>
+          <Col span={8}>
+            {/* 修复：替换 valueStyle 为 styles.content */}
+            <Statistic
+              title="成功次数"
+              value={successExecutions}
+              prefix={<CheckCircleOutlined />}
+              styles={{
+                content: {
+                  color: "#10b981",
+                },
+              }}
+            />
+          </Col>
+          <Col span={8}>
+            {/* 修复：替换 valueStyle 为 styles.content */}
+            <Statistic
+              title="失败次数"
+              value={failedExecutions}
+              prefix={<AlertOutlined />}
+              styles={{
+                content: {
+                  color: "#ef4444",
+                },
+              }}
+            />
+          </Col>
+        </Row>
+      </Card>
     </div>
   );
 };
